@@ -30,7 +30,7 @@ export LD_LIBRARY_PATH="/opt/rocm-venv/lib/python3.12/site-packages/_rocm_sdk_li
   --device ROCm0 \
   --gpu-layers all \
   --load-mode none \
-  -c 92160 \
+  -c 162500 \
   -np 1 \
   --cache-type-k q8_0 --cache-type-v q8_0 \
   --spec-type draft-mtp \
