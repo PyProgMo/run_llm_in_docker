@@ -8,6 +8,7 @@
 # The repo's PTQ1_0 (5.99GB) and PQ2_0 (7.25GB) files need PrismML's own
 # llama.cpp fork, and stock builds reject them as unknown types. Q2_0 needs
 # llama.cpp b11556 or newer; this box's build (956591f45) is well past that.
+# The MTP variant is a separate script: download_bonsai2.5-27b-mtp.sh.
 # The vision tower (mmproj) is not downloaded -- text-only serving.
 set -euo pipefail
 
