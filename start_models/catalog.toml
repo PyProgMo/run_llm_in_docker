@@ -1,0 +1,97 @@
+# What serve.py knows about the models it starts: facts about each model. The shape (how many requests at once, how large a window, drafting on or off)
+# comes from whoever starts the model, and serve.py checks it against the card before llama-server starts.
+#
+# Memory is in GiB (2^30 bytes). "measured" means a load on this machine showed it; "estimate" means worked out from the model's layout and not yet
+# checked. To check one: `serve.py plan <model> --slots N --ctx T`, start it, compare with `rocm-smi --showmeminfo vram`, and correct the number here.
+# largest_ctx_measured is the largest window that has really loaded on this card; plan warns above it.
+
+[machine]
+gpu = "MI50"                     # the card the models run on (ROCR_VISIBLE_DEVICES below); the RX 580 drives the desktop and is not used
+gpu_pci = "0000:0b:00.0"         # how serve.py finds the card's free memory in sysfs (mem_info_vram_total / _used)
+vram_gib = 15.98                 # 17163091968 bytes, as sysfs says
+vram_margin_gib = 0.6            # left free: the driver's own use and fragmentation
+ram_gib = 31.3
+cpu_cores = 8                    # physical: the default for llama.cpp -t (compute-bound matmul gains little from the SMT siblings)
+cpu_threads = 16
+host = "0.0.0.0"
+port = 41223
+run_dir = "/workspace/run"       # serve.py start writes what it reserved here (llm-<port>.json); status reads it
+
+[env]                            # what every start script exports
+ROCR_VISIBLE_DEVICES = "0"
+LD_LIBRARY_PATH = "/opt/rocm-venv/lib/python3.12/site-packages/_rocm_sdk_libraries/lib:/opt/rocm-venv/lib/python3.12/site-packages/_rocm_sdk_core/lib"
+
+[llama]
+binary = "/workspace/llama.cpp/build/bin/llama-server"
+device = "ROCm0"
+common = ["--gpu-layers", "all", "--load-mode", "none", "--jinja"]
+
+
+[models.bonsai25-27b-mtp]        # startBonsai2.5-27B-mtp-gguf.sh in any shape
+file = "/workspace/models/Ternary-Bonsai-2.5-27B-GGUF/Ternary-Bonsai-2.5-27B-Q2_0-mtp.gguf"
+weights_gib = 7.37               # 7912178944 bytes
+cache_type = "q8_0"
+kv_kib_per_token = 34.0          # 16 of 64 layers are full attention: 16 x 4 KV heads x 256 x (K+V) at q8_0 (1.0625 bytes)
+state_mib_per_slot = 150         # estimate: the recurrent state of the other 48 layers, one per request at once
+compute_gib = 0.5                # measured 2026-12-09 on the MI50 (rocm-smi, before and after a prompt): 160K x 3 slots without drafting used 13.47 GiB
+draft_gib = 2.4                  # measured: the same shape with drafting used 15.91 GiB, 144K with drafting 15.21-15.37 GiB: drafting costs about 2.4 GiB
+mtp = true
+spec_args = ["--spec-type", "draft-mtp", "--spec-draft-n-min", "0", "--spec-draft-n-max", "3", "--spec-draft-p-min", "0.1"]
+sampling = ["--temp", "1.0", "--top-p", "0.95", "--top-k", "20", "--min-p", "0"]
+max_ctx = 262144                 # what the model was trained for
+largest_ctx_measured = 144000    # measured 2026-12-09: 3 slots with drafting: 144000 served a 34K prompt (card: 15.37 GiB used). 160000 with 3 slots and drafting
+                                 # died of ROCm out-of-memory on a 34K prompt. (-c 162500 with 1 slot loaded on 2026-12-07, vm_llm.log)
+
+[models.bonsai25-27b]            # startBonsai2.5-27B-gguf.sh: the same model without the MTP head (faster reading of long prompts)
+file = "/workspace/models/Ternary-Bonsai-2.5-27B-GGUF/Ternary-Bonsai-2.5-27B-Q2_0.gguf"
+weights_gib = 7.15               # 7673194848 bytes
+cache_type = "q8_0"
+kv_kib_per_token = 34.0
+state_mib_per_slot = 150
+compute_gib = 1.3
+mtp = false
+sampling = ["--temp", "1.0", "--top-p", "0.95", "--top-k", "20", "--min-p", "0"]
+max_ctx = 262144
+largest_ctx_measured = 65536     # the start script's -c
+
+[models.qwen38-27b]              # startQ3.8-27B-gguf.sh
+file = "/workspace/models/Qwen3.8-27B-GGUF/Qwen3.8-27B-Q3_K_M.gguf"
+weights_gib = 12.48              # 13404051168 bytes
+cache_type = "q8_0"
+kv_kib_per_token = 34.0          # the same layout as Bonsai: 16 of 64 layers grow a KV cache
+state_mib_per_slot = 150
+compute_gib = 1.0
+mtp = false
+sampling = []                    # the model's own defaults (the start script sets none)
+max_ctx = 262144
+largest_ctx_measured = 32768     # the start script's -c (the harness found requests fail above about 30,950 tokens)
+
+[models.qwen4-35b-a3b]           # startQ4-35B-A3B-gguf.sh: Qwen 4 MoE, experts of the first -ncmoe blocks stay in RAM. Not loaded on this box yet
+file = "/workspace/models/Qwen4-35B-A3B-GGUF/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf"
+weights_gib = 22.04              # 23664328800 bytes: the first file only. The second (10.73 GiB n-gram table) is read lazily from disk, neither VRAM nor RAM
+cache_type = "f16"
+kv_kib_per_token = 25.0          # estimate (third-party measurement): 10 sparse-attention layers, 2 KV heads x 256 x (K+V) at f16, plus indexer keys
+state_mib_per_slot = 70          # estimate: 30 Gated DeltaNet layers, 32 heads x 128 x 128 x f32 each, plus conv state
+compute_gib = 1.5                # estimate: 4 hyper-connection streams make the hidden state 4x wider than the 2048 embedding
+host_gib = 1.5                   # estimate: RAM besides the experts it holds (token_embd, host buffers)
+moe_layers = 41                  # blocks with experts, the MTP block 40 included
+expert_gib = 19.34               # estimate: ffn_{up,gate,down}_exps are 87.7% of the UD-IQ4_XS main file (read from its header)
+mtp = false                      # the file has the MTP block; drafting with experts in RAM is not tried yet
+sampling = ["--temp", "1.0", "--top-p", "0.95", "--top-k", "20", "--min-p", "0"]
+max_ctx = 1048576
+largest_ctx_measured = 0         # nothing loaded yet
+
+[models.qwen36-35b-a3b]          # startQ3.6-35B-A3B-gguf.sh: a mixture of experts too large for the card; experts of some layers stay in RAM
+file = "/workspace/models/Qwen_Qwen3.6-35B-A3B-GGUF/Qwen_Qwen3.6-35B-A3B-Q4_K_M.gguf"
+weights_gib = 20.75              # 22285080192 bytes
+cache_type = "f16"
+kv_kib_per_token = 20.0          # estimate: 10 of 40 layers are full attention, 2 KV heads x 256 x (K+V) at f16
+state_mib_per_slot = 60          # estimate
+compute_gib = 1.0                # estimate
+host_gib = 1.0                   # estimate: RAM the server needs besides the experts it holds
+moe_layers = 40                  # layers with experts (-ncmoe N keeps the experts of the first N in RAM)
+expert_gib = 19.5                # estimate: the expert tensors of all layers together (about 94% of the file)
+mtp = false
+sampling = []
+max_ctx = 262144
+largest_ctx_measured = 16384     # the start script's -c, with -ncmoe 20
