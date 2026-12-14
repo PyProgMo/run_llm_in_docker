@@ -178,6 +178,7 @@ def argv(cat: dict, name: str, shape: Shape, port: int | None = None) -> list[st
     if shape.spec:
         a += m.get("spec_args", [])
     a += m.get("sampling", [])
+    a += m.get("extra_args", [])                                  # per-model flags, e.g. RAM caps (--cache-ram, -ctxcp)
     a += ["--host", mach["host"], "--port", str(port or mach["port"])]
     return a
 

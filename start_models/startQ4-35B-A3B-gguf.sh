@@ -11,7 +11,8 @@
 #   main file 22.04 = ~19.3 of expert tensors (~0.47 per block) + ~2.7 the rest
 #   -ncmoe 22 keeps the experts of blocks 0-21 in RAM:     ~10.4 RAM
 #   on the card: 22.04 - 10.4 + KV 1.6 + compute ~1.5 ≈ 14.8 of 15.4 usable
-#   RAM total: ~10.4 experts + ~1.5 host buffers/token_embd ≈ 12 (< 16)
+#   RAM total: ~10.4 experts + ~1.5 host buffers/token_embd
+#              + <=1 prompt cache + ~0.55 checkpoints ≈ 13.5 (< 16)
 # The 10.73 GiB n-gram table (second file) is NOT in RAM: --lazy-mode on reads
 # its rows from disk on demand (needs mmap; the loader maps that file even with
 # --load-mode none). It only shows up as page cache, which the kernel can drop.
@@ -22,6 +23,11 @@
 # Fails to load / OOM -> raise N. Each step moves ~0.47 GiB between card and
 # RAM. A larger -c needs a larger N: +1 per ~20K tokens of context.
 # Check: python3 start_models/serve.py plan qwen4-35b-a3b --ctx 65536 --cpu-moe 22
+#
+# RAM: --cache-ram 1024 caps the prompt cache (old conversations kept in RAM)
+# at 1 GiB, down from the default 8 GiB that would break the 16GB budget.
+# -ctxcp 8 keeps 8 context checkpoints (default 32), ~65 MiB of recurrent state
+# each. For 256K context see startQ4-35B-A3B-256k-gguf.sh.
 #
 # --load-mode none: as in startQ3.6-35B-A3B-gguf.sh, the experts kept in RAM
 # need a real copy anyway with -ncmoe; mmap only adds page-fault overhead.
@@ -47,7 +53,10 @@ export LD_LIBRARY_PATH="/opt/rocm-venv/lib/python3.12/site-packages/_rocm_sdk_li
   --threads 8 \
   -c 65536 \
   -np 1 \
+  --fit off \
   --cache-type-k f16 --cache-type-v f16 \
+  --cache-ram 1024 \
+  -ctxcp 8 \
   --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0 \
   --jinja \
   --host 0.0.0.0 --port 41223

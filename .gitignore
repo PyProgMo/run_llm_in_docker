@@ -2,3 +2,4 @@ setupWS/defaults.py
 setupWS/output/
 *.pyc
 notes.txt
+*.swp
