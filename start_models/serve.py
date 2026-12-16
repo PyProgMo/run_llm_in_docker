@@ -169,7 +169,7 @@ def resolve(cat: dict, name: str, shape: Shape, free_gib: float | None = None) -
 def argv(cat: dict, name: str, shape: Shape, port: int | None = None) -> list[str]:
     """The llama-server command line of a resolved shape."""
     m, mach, ll = model(cat, name), cat["machine"], cat["llama"]
-    a = [ll["binary"], "-m", m["file"], "--device", ll["device"], *ll.get("common", []),
+    a = [m.get("binary", ll["binary"]), "-m", m["file"], "--device", ll["device"], *ll.get("common", []),
          "-c", str(shape.ctx), "-np", str(shape.slots), "--kv-unified", "--fit", "off",
          "--cache-type-k", m.get("cache_type", "f16"), "--cache-type-v", m.get("cache_type", "f16"),
          "--threads", str(shape.threads or mach["cpu_cores"])]
