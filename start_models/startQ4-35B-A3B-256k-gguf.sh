@@ -55,24 +55,10 @@
 # The main /workspace/llama.cpp (Nov 11) fails on this GGUF with
 # "unknown pre-tokenizer type: 'qwen4'".
 #
-# Images (VISION=1, the default): loads the vision tower (mmproj-Qwen4-35B-A3B-Q8_0.gguf,
-# download_models/download_qwen4-35b-a3b-mmproj.sh), so Cline can send .png/.jpg
-# screenshots. Costs ~0.57 GiB of VRAM + ~0.4 GiB vision compute, paid for by a
-# smaller window: 192K (196608) instead of 256K. RAM stays ~14.7 GiB.
-# --image-max-tokens 1024 caps one image at 1024 tokens (32x32 px per token, so
-# ~1024x1024 px; larger screenshots are scaled down). Raise it for fine print,
-# at the cost of context and compute buffer.
-# Text only, full 256K window:  VISION=0 ./startQ4-35B-A3B-256k-gguf.sh
+# Text only. For images (Cline screenshots) use startQ4-35B-A3B-192k-vision-gguf.sh:
+# the vision tower takes ~1 GiB of the card, so that one has a 192K window.
 export ROCR_VISIBLE_DEVICES=0
 export LD_LIBRARY_PATH="/opt/rocm-venv/lib/python3.12/site-packages/_rocm_sdk_libraries/lib:/opt/rocm-venv/lib/python3.12/site-packages/_rocm_sdk_core/lib:$LD_LIBRARY_PATH"
-
-if [ "${VISION:-1}" = "1" ]; then
-  CTX=196608
-  VISION_ARGS=(--mmproj /workspace/models/Qwen4-35B-A3B-GGUF/mmproj-Qwen4-35B-A3B-Q8_0.gguf --image-max-tokens 1024)
-else
-  CTX=262144
-  VISION_ARGS=()
-fi
 
 /workspace/llama.cpp-qwen4/build/bin/llama-server \
   -m /workspace/models/Qwen4-35B-A3B-GGUF/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf \
@@ -82,7 +68,7 @@ fi
   --load-mode none \
   --lazy-mode on \
   --threads 8 \
-  -c "$CTX" \
+  -c 262144 \
   -np 1 \
   --fit off \
   -fa on \
@@ -90,6 +76,5 @@ fi
   --cache-ram 0 \
   -ctxcp 8 \
   --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0 \
-  "${VISION_ARGS[@]}" \
   --jinja \
   --host 0.0.0.0 --port 41223

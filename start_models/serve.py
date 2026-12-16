@@ -116,6 +116,7 @@ def estimate(cat: dict, name: str, shape: Shape, free_gib: float | None = None) 
              "kv": shape.ctx * m["kv_kib_per_token"] / 1024 ** 2,
              "state": shape.slots * m.get("state_mib_per_slot", 0) / 1024,
              "compute": m.get("compute_gib", 1.0),
+             "vision": m.get("vision_gib", 0.0) if m.get("mmproj") else 0.0,
              "draft": m.get("draft_gib", 0.0) if _spec(m, shape) else 0.0}
     total = sum(parts.values())
     budget = budget_gib(cat, free_gib)
@@ -177,6 +178,10 @@ def argv(cat: dict, name: str, shape: Shape, port: int | None = None) -> list[st
         a += ["--n-cpu-moe", str(shape.cpu_moe)]
     if shape.spec:
         a += m.get("spec_args", [])
+    if m.get("mmproj"):                                           # the vision tower: without it llama-server refuses every image
+        a += ["--mmproj", m["mmproj"]]
+        if m.get("image_max_tokens"):
+            a += ["--image-max-tokens", str(m["image_max_tokens"])]
     a += m.get("sampling", [])
     a += m.get("extra_args", [])                                  # per-model flags, e.g. RAM caps (--cache-ram, -ctxcp)
     a += ["--host", mach["host"], "--port", str(port or mach["port"])]
@@ -199,7 +204,7 @@ def _shape(a) -> Shape:
 
 def _say(est: dict) -> str:
     v = est["vram_gib"]
-    parts = ", ".join(f"{k} {v[k]:.2f}" for k in ("weights", "kv", "state", "compute", "draft") if v[k])
+    parts = ", ".join(f"{k} {v[k]:.2f}" for k in ("weights", "kv", "state", "compute", "vision", "draft") if v[k])
     note = "" if est["measured"] else "   (not measured on this card: watch rocm-smi after the load)"
     return (f"{est['model']}: {est['slots']} slot{'s' if est['slots'] != 1 else ''}, {est['ctx']} tokens, drafting {'on' if est['spec'] else 'off'}, {est['threads']} threads"
             + (f", experts of {est['cpu_moe']} layers in RAM" if est["cpu_moe"] else "")
@@ -227,7 +232,7 @@ def main(args=None) -> int:
         if a.action == "list":
             for name, m in cat["models"].items():
                 most = fit_ctx(cat, name, 1, None, None if is_moe(m) else 0, free)
-                print(f"{name:20s} {m['weights_gib']:5.1f} GiB  {'MTP ' if m.get('mtp') else '    '}{'MoE ' if is_moe(m) else '    '}"
+                print(f"{name:22s} {m['weights_gib']:5.1f} GiB  {'MTP ' if m.get('mtp') else '    '}{'MoE ' if is_moe(m) else '    '}{'images ' if m.get('mmproj') else '       '}"
                       f"largest window with 1 slot: {most}")
             return 0
         if a.action == "status":

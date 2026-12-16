@@ -46,6 +46,23 @@ class Plan(unittest.TestCase):
         self.assertIn("--kv-unified", a)
         self.assertNotIn("--spec-type", a)
 
+    def test_qwen4_with_images_is_the_text_model_plus_its_vision_tower_in_the_shape_of_its_start_script(self):
+        text, see = self.cat["models"]["qwen4-35b-a3b"], self.cat["models"]["qwen4-35b-a3b-vision"]
+        self.assertEqual(text["file"], see["file"])
+        shape, est = S.resolve(self.cat, "qwen4-35b-a3b-vision", S.Shape(1, 196608), free_gib=15.98)
+        self.assertEqual(est["vram_gib"]["vision"], 0.97)
+        a = S.argv(self.cat, "qwen4-35b-a3b-vision", shape)
+        script = (S.HERE / "startQ4-35B-A3B-192k-vision-gguf.sh").read_text().split("llama-server \\\n", 1)[1].replace("\\\n", " ")
+        said = " ".join(script.split()).replace("-ncmoe", "--n-cpu-moe")
+        line = " ".join(a)
+        for flag in ("-m", "--n-cpu-moe", "-c", "-np", "-fa", "--cache-type-k", "--cache-type-v", "--cache-ram", "-ctxcp", "--mmproj", "--image-max-tokens"):
+            part = f" {flag} {a[a.index(flag) + 1]} "
+            self.assertIn(part, f" {said} ", "the launcher and the start script differ")
+            self.assertIn(part, f" {line} ")
+        plain, est = S.resolve(self.cat, "qwen4-35b-a3b", S.Shape(3, 68608), free_gib=15.98)
+        self.assertNotIn("--mmproj", S.argv(self.cat, "qwen4-35b-a3b", plain))
+        self.assertEqual(est["vram_gib"]["vision"], 0.0)
+
     def test_free_memory_is_read_from_sysfs(self):
         with tempfile.TemporaryDirectory() as d:
             dev = Path(d) / "card1" / "device"

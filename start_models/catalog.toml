@@ -100,6 +100,27 @@ extra_args = ["--lazy-mode", "on", "-fa", "on", "--cache-ram", "0", "-ctxcp", "8
 max_ctx = 1048576
 largest_ctx_measured = 0
 
+[models.qwen4-35b-a3b-vision]    # startQ4-35B-A3B-192k-vision-gguf.sh: the same file with the vision tower (mmproj), so it reads images. q8_0 KV cache as in -256k,
+                                 # 192K window: the tower takes the room of the other 64K. One slot of 196608 tokens gives the script's shape (27 blocks in RAM)
+file = "/workspace/models/Qwen4-35B-A3B-GGUF/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf"
+mmproj = "/workspace/models/Qwen4-35B-A3B-GGUF/mmproj-Qwen4-35B-A3B-Q8_0.gguf"   # download_qwen4-35b-a3b-mmproj.sh
+image_max_tokens = 1024          # the most one image takes of the window (about 1024x1024 px; larger ones are scaled down)
+vision_gib = 0.97                # 0.57 weights (614194208 bytes) + 0.4 to encode an image (estimate)
+binary = "/workspace/llama.cpp-qwen4/build/bin/llama-server"
+weights_gib = 22.04
+cache_type = "q8_0"              # needs flash attention: -fa on in extra_args
+kv_kib_per_token = 14.6          # estimate, as in -256k
+state_mib_per_slot = 70
+compute_gib = 2.0                # estimate, as in -256k
+host_gib = 2.05                  # estimate, as in -256k
+moe_layers = 41
+expert_gib = 19.28
+mtp = false
+sampling = ["--temp", "1.0", "--top-p", "0.95", "--top-k", "20", "--min-p", "0"]
+extra_args = ["--lazy-mode", "on", "-fa", "on", "--cache-ram", "0", "-ctxcp", "8"]
+max_ctx = 1048576
+largest_ctx_measured = 0         # 1 slot x 196608 served on 2026-12-16 (from the start script), but nobody read the card's memory then
+
 [models.qwen36-35b-a3b]          # startQ3.6-35B-A3B-gguf.sh: a mixture of experts too large for the card; experts of some layers stay in RAM
 file = "/workspace/models/Qwen_Qwen3.6-35B-A3B-GGUF/Qwen_Qwen3.6-35B-A3B-Q4_K_M.gguf"
 weights_gib = 20.75              # 22285080192 bytes
