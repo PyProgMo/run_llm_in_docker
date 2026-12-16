@@ -20,6 +20,15 @@
 # down). Raise it for fine print, at the cost of context and VRAM.
 #
 # If the card runs out of memory at load: raise -ncmoe to 28 (+0.47 GiB RAM).
+#
+# For the 192K script, I recommend these settings in Cline (OpenAI Compatible provider, under Model Configuration):
+#
+# Setting	Value
+# Context Window Size	190000
+# Max Output Tokens	16384
+# Supports Images	on
+# Temperature	1.0
+
 export ROCR_VISIBLE_DEVICES=0
 export LD_LIBRARY_PATH="/opt/rocm-venv/lib/python3.12/site-packages/_rocm_sdk_libraries/lib:/opt/rocm-venv/lib/python3.12/site-packages/_rocm_sdk_core/lib:$LD_LIBRARY_PATH"
 
